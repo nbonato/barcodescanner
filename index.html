@@ -484,46 +484,75 @@ footer {
     });
   }
 
-  // Configure camera autofocus and automatic image settings
+  // Request continuous autofocus and automatic image settings.
+  // Returns true only when continuous autofocus is supported and enabled.
   async function enableAutofocus() {
 
     const videoTrack = stream?.getVideoTracks()[0];
 
-    if (!videoTrack) return;
+    if (!videoTrack || typeof videoTrack.getCapabilities !== "function") {
+      return false;
+    }
 
     try {
-
       const capabilities = videoTrack.getCapabilities();
-      const settings = {};
-
-      // Prefer continuous autofocus
-      if (capabilities.focusMode?.includes("continuous")) {
-        settings.focusMode = "continuous";
-      } else if (capabilities.focusMode?.includes("single-shot")) {
-        settings.focusMode = "single-shot";
-      }
-
-      // Automatic exposure
-      if (capabilities.exposureMode?.includes("continuous")) {
-        settings.exposureMode = "continuous";
-      }
-
-      // Automatic white balance
-      if (capabilities.whiteBalanceMode?.includes("continuous")) {
-        settings.whiteBalanceMode = "continuous";
-      }
-
-      if (Object.keys(settings).length) {
-        await videoTrack.applyConstraints({
-          advanced: [settings]
-        });
-      }
 
       console.log("Camera capabilities:", capabilities);
-      console.log("Applied camera settings:", videoTrack.getSettings());
+
+      if (!Array.isArray(capabilities.focusMode) ||
+          !capabilities.focusMode.includes("continuous")) {
+        console.warn("Continuous autofocus is not exposed by this camera.");
+        return false;
+      }
+
+      // Apply focus independently so an optional exposure or white balance
+      // setting cannot prevent autofocus from being applied.
+      try {
+        await videoTrack.applyConstraints({
+          advanced: [{ focusMode: "continuous" }]
+        });
+      } catch (error) {
+        console.warn("Could not enable continuous autofocus:", error);
+        return false;
+      }
+
+      // Request automatic exposure when supported.
+      if (Array.isArray(capabilities.exposureMode) &&
+          capabilities.exposureMode.includes("continuous")) {
+        try {
+          await videoTrack.applyConstraints({
+            advanced: [{ exposureMode: "continuous" }]
+          });
+        } catch (error) {
+          console.warn("Could not enable automatic exposure:", error);
+        }
+      }
+
+      // Request automatic white balance when supported.
+      if (Array.isArray(capabilities.whiteBalanceMode) &&
+          capabilities.whiteBalanceMode.includes("continuous")) {
+        try {
+          await videoTrack.applyConstraints({
+            advanced: [{ whiteBalanceMode: "continuous" }]
+          });
+        } catch (error) {
+          console.warn("Could not enable automatic white balance:", error);
+        }
+      }
+
+      const settings = videoTrack.getSettings
+        ? videoTrack.getSettings()
+        : {};
+
+      console.log("Camera settings after autofocus request:", settings);
+
+      // The capability check and successful applyConstraints call confirm
+      // that the browser accepted the continuous autofocus request.
+      return true;
 
     } catch (error) {
-      console.warn("Autofocus configuration failed:", error);
+      console.warn("Could not inspect or configure camera autofocus:", error);
+      return false;
     }
   }
 
@@ -591,15 +620,31 @@ footer {
 
       await $("video").play();
 
-      // Apply autofocus after the camera is active
-      await enableAutofocus();
+      // Enable continuous autofocus if the camera exposes this control.
+      const autofocusEnabled = await enableAutofocus();
 
       running = true;
 
       $("startBtn").disabled = true;
       $("stopBtn").disabled = false;
 
-      setStatus("Camera active. Autofocus configured where supported. Scanning...", "success");
+      if (autofocusEnabled) {
+        setStatus(
+          "Camera active. Continuous autofocus enabled. Scanning...",
+          "success"
+        );
+      } else {
+        setStatus(
+          "Camera active, but continuous autofocus could not be enabled. Scanning...",
+          "error"
+        );
+
+        alert(
+          "Continuous autofocus is not available through Chrome for this camera. " +
+          "The camera may not expose autofocus controls to the browser, or it may use fixed focus. " +
+          "The scanner will continue to work, but the camera may not automatically refocus."
+        );
+      }
 
       scanLoop();
 
