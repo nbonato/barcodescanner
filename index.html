@@ -1,0 +1,467 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Barcode Scanner</title>
+
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 16px;
+    background: #111827;
+    color: #f9fafb;
+    font-family: system-ui, sans-serif;
+  }
+
+  .container {
+    max-width: 600px;
+    margin: auto;
+  }
+
+  h1 { font-size: 24px; }
+
+  video {
+    width: 100%;
+    background: #000;
+    border-radius: 12px;
+    margin-top: 12px;
+    max-height: 360px;
+    object-fit: cover;
+  }
+
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 13px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    margin: 4px 2px;
+  }
+
+  button:disabled {
+    opacity: .4;
+    cursor: default;
+  }
+
+  .primary { background: #2563eb; color: white; }
+  .danger { background: #dc2626; color: white; }
+  .secondary { background: #374151; color: white; }
+
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1f2937;
+    border-radius: 10px;
+    padding: 16px;
+    margin: 16px 0;
+  }
+
+  .count {
+    font-size: 32px;
+    font-weight: bold;
+  }
+
+  #status {
+    color: #9ca3af;
+    font-size: 14px;
+    margin: 12px 0;
+  }
+
+  #last {
+    background: #064e3b;
+    padding: 14px;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+    min-height: 50px;
+    font-size: 20px;
+    font-weight: bold;
+  }
+
+  .history {
+    margin-top: 24px;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 4px;
+    border-bottom: 1px solid #374151;
+  }
+
+  .item-code {
+    overflow-wrap: anywhere;
+    font-family: monospace;
+  }
+
+  .item small {
+    display: block;
+    color: #9ca3af;
+    margin-top: 4px;
+  }
+
+  .remove {
+    padding: 8px;
+    background: #374151;
+    color: white;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <h1>Barcode Scanner</h1>
+  <div id="status">Ready to scan</div>
+
+  <video id="video" autoplay playsinline muted></video>
+
+  <div>
+    <button class="primary" id="startBtn">
+      Start scanning
+    </button>
+    <button class="secondary" id="stopBtn" disabled>
+      Stop
+    </button>
+  </div>
+
+  <div class="stats">
+    <div>
+      <div>Scanned barcodes</div>
+      <div class="count" id="count">0</div>
+    </div>
+    <div>
+      <div>Last scanned</div>
+      <div id="last">---</div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="jsonBtn">
+      Export JSON
+    </button>
+    <button class="secondary" id="csvBtn">
+      Export CSV
+    </button>
+    <button class="danger" id="clearBtn">
+      Clear all
+    </button>
+  </div>
+
+  <div class="history">
+    <h3>Scan history</h3>
+    <div id="history"></div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+
+  const STORAGE_KEY = "barcode-scanner-v1";
+  const DUPLICATE_MS = 1500;
+
+  const $ = id => document.getElementById(id);
+
+  let scans = [];
+  let detector = null;
+  let stream = null;
+  let running = false;
+  let busy = false;
+
+  // Per-code duplicate protection
+  const recent = new Map();
+
+  // Load saved scans
+  try {
+    scans = JSON.parse(
+      localStorage.getItem(STORAGE_KEY) || "[]"
+    );
+
+    if (!Array.isArray(scans)) scans = [];
+  } catch {
+    scans = [];
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(scans)
+      );
+      return true;
+    } catch (e) {
+      setStatus("Storage error: " + e.message);
+      return false;
+    }
+  }
+
+  function setStatus(message) {
+    $("status").textContent = message;
+  }
+
+  function render() {
+    $("count").textContent = scans.length;
+
+    $("last").textContent =
+      scans.length ? scans[scans.length - 1].code : "---";
+
+    $("history").innerHTML = "";
+
+    // Show newest first
+    scans.slice().reverse().forEach((scan, index) => {
+      const actualIndex = scans.length - 1 - index;
+
+      const item = document.createElement("div");
+      item.className = "item";
+
+      const info = document.createElement("div");
+      info.className = "item-code";
+
+      const code = document.createElement("strong");
+      code.textContent = scan.code;
+
+      const meta = document.createElement("small");
+      meta.textContent =
+        scan.format + " · " +
+        new Date(scan.timestamp).toLocaleString();
+
+      info.append(code, meta);
+
+      const remove = document.createElement("button");
+      remove.className = "remove";
+      remove.textContent = "✕";
+
+      remove.onclick = () => {
+        scans.splice(actualIndex, 1);
+        save();
+        render();
+      };
+
+      item.append(info, remove);
+      $("history").append(item);
+    });
+  }
+
+  async function start() {
+    if (!("BarcodeDetector" in window)) {
+      setStatus(
+        "BarcodeDetector is unavailable in this browser."
+      );
+      return;
+    }
+
+    try {
+      setStatus("Checking supported formats...");
+
+      const supported =
+        await BarcodeDetector.getSupportedFormats();
+
+      const wanted = [
+        "ean_13",
+        "ean_8",
+        "upc_a",
+        "upc_e",
+        "code_128",
+        "code_39",
+        "itf",
+        "qr_code"
+      ];
+
+      const formats = wanted.filter(
+        f => supported.includes(f)
+      );
+
+      if (!formats.length) {
+        setStatus("No supported barcode formats found.");
+        return;
+      }
+
+      detector = new BarcodeDetector({ formats });
+
+      setStatus("Requesting camera permission...");
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      });
+
+      $("video").srcObject = stream;
+      await $("video").play();
+
+      running = true;
+      $("startBtn").disabled = true;
+      $("stopBtn").disabled = false;
+
+      setStatus("Scanning...");
+
+      scanLoop();
+
+    } catch (e) {
+      setStatus("Camera error: " + e.message);
+      stop();
+    }
+  }
+
+  async function scanLoop() {
+    if (!running) return;
+
+    if (!busy && $("video").readyState >= 2) {
+      busy = true;
+
+      try {
+        const results =
+          await detector.detect($("video"));
+
+        for (const result of results) {
+          const code = result.rawValue;
+          const now = Date.now();
+
+          if (!code) continue;
+
+          const previous = recent.get(code) || 0;
+
+          if (now - previous < DUPLICATE_MS) {
+            continue;
+          }
+
+          recent.set(code, now);
+
+          const entry = {
+            code: code,
+            format: result.format,
+            timestamp: new Date().toISOString()
+          };
+
+          scans.push(entry);
+
+          save();
+          render();
+
+          setStatus("Scanned successfully");
+        }
+
+      } catch (e) {
+        console.error("Detection error:", e);
+      }
+
+      busy = false;
+    }
+
+    if (running) {
+      requestAnimationFrame(scanLoop);
+    }
+  }
+
+  function stop() {
+    running = false;
+
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+
+    $("video").srcObject = null;
+
+    $("startBtn").disabled = false;
+    $("stopBtn").disabled = true;
+
+    setStatus("Scanner stopped");
+  }
+
+  function download(filename, content, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportJSON() {
+    download(
+      "barcodes-" + Date.now() + ".json",
+      JSON.stringify(scans, null, 2),
+      "application/json"
+    );
+  }
+
+  function exportCSV() {
+    const quote = value =>
+      '"' + String(value).replace(/"/g, '""') + '"';
+
+    const rows = [
+      ["code", "format", "timestamp"],
+      ...scans.map(s => [
+        s.code,
+        s.format,
+        s.timestamp
+      ])
+    ];
+
+    download(
+      "barcodes-" + Date.now() + ".csv",
+      rows.map(row => row.map(quote).join(",")).join("\n"),
+      "text/csv;charset=utf-8"
+    );
+  }
+
+  function clearAll() {
+    if (!confirm("Delete all scanned barcodes?")) return;
+
+    scans = [];
+    recent.clear();
+
+    save();
+    render();
+
+    setStatus("All scans cleared");
+  }
+
+  $("startBtn").addEventListener("click", start);
+  $("stopBtn").addEventListener("click", stop);
+  $("jsonBtn").addEventListener("click", exportJSON);
+  $("csvBtn").addEventListener("click", exportCSV);
+  $("clearBtn").addEventListener("click", clearAll);
+
+  // Release camera when leaving the page
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && running) stop();
+  });
+
+  window.addEventListener("pagehide", stop);
+
+  render();
+
+  // Check browser compatibility
+  if (!("BarcodeDetector" in window)) {
+    setStatus(
+      "Barcode Detection API not supported. Try Chrome on Android."
+    );
+  }
+
+})();
+</script>
+</body>
+</html>
