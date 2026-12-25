@@ -4,176 +4,434 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#111827">
-<title>Barcode Scanner</title>
+<meta name="theme-color" content="#0b0c0c">
+<title>Barcode scanner</title>
 
 <style>
-  * { box-sizing: border-box; }
+:root {
+  --black: #0b0c0c;
+  --dark-grey: #505a5f;
+  --mid-grey: #b1b4b6;
+  --light-grey: #f3f2f1;
+  --white: #ffffff;
+  --blue: #1d70b8;
+  --blue-hover: #003078;
+  --green: #00703c;
+  --red: #d4351c;
+  --yellow: #ffdd00;
+}
 
-  body {
-    margin: 0;
-    padding: 16px;
-    background: #111827;
-    color: #f9fafb;
-    font-family: system-ui, sans-serif;
-  }
+* {
+  box-sizing: border-box;
+}
 
+body {
+  margin: 0;
+  background: var(--white);
+  color: var(--black);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 19px;
+  line-height: 1.31579;
+}
+
+a {
+  color: var(--blue);
+}
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 30px 50px;
+}
+
+/* GOV.UK-style header */
+
+.gov-header {
+  background: var(--black);
+  color: white;
+  border-bottom: 10px solid var(--blue);
+}
+
+.header-inner {
+  max-width: 960px;
+  margin: auto;
+  padding: 15px 30px;
+  font-size: 30px;
+  font-weight: bold;
+  letter-spacing: -1px;
+}
+
+.header-inner span {
+  font-weight: normal;
+}
+
+/* Typography */
+
+h1 {
+  font-size: 36px;
+  line-height: 1.1;
+  margin: 35px 0 15px;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 27px;
+  margin-top: 35px;
+  margin-bottom: 15px;
+}
+
+h3 {
+  font-size: 22px;
+  margin-top: 25px;
+}
+
+p {
+  margin: 15px 0;
+}
+
+.hint {
+  color: var(--dark-grey);
+  font-size: 16px;
+}
+
+/* Status */
+
+.status {
+  padding: 12px 15px;
+  margin: 20px 0;
+  background: var(--light-grey);
+  border-left: 5px solid var(--blue);
+  font-size: 17px;
+}
+
+.status.success {
+  background: #e5f3e5;
+  border-left-color: var(--green);
+}
+
+.status.error {
+  background: #fbe9e7;
+  border-left-color: var(--red);
+}
+
+/* Camera */
+
+.camera-container {
+  background: var(--light-grey);
+  padding: 15px;
+  margin: 20px 0;
+}
+
+video {
+  display: block;
+  width: 100%;
+  max-height: 400px;
+  object-fit: cover;
+  background: #000;
+}
+
+/* Buttons */
+
+button {
+  font-family: inherit;
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 700;
+  padding: 12px 20px;
+  border: 0;
+  cursor: pointer;
+  margin: 5px 5px 5px 0;
+}
+
+button:focus {
+  outline: 4px solid var(--yellow);
+  outline-offset: 0;
+  box-shadow: inset 0 0 0 2px var(--black);
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.primary {
+  background: var(--green);
+  color: white;
+  box-shadow: 0 2px 0 #002d18;
+}
+
+.primary:hover {
+  background: #005a30;
+}
+
+.secondary {
+  background: var(--blue);
+  color: white;
+  box-shadow: 0 2px 0 #003078;
+}
+
+.secondary:hover {
+  background: var(--blue-hover);
+}
+
+.danger {
+  background: var(--red);
+  color: white;
+  box-shadow: 0 2px 0 #55150b;
+}
+
+.danger:hover {
+  background: #aa2a16;
+}
+
+.button-group {
+  margin: 15px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Statistics */
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  border: 1px solid var(--mid-grey);
+  margin: 25px 0;
+}
+
+.stat {
+  padding: 20px;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--mid-grey);
+}
+
+.stat-label {
+  font-size: 16px;
+  color: var(--dark-grey);
+}
+
+.count {
+  font-size: 36px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.last-code {
+  font-size: 22px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+
+/* History */
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 15px 0;
+  font-size: 17px;
+}
+
+th {
+  text-align: left;
+  background: var(--light-grey);
+  font-weight: 700;
+}
+
+th, td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--mid-grey);
+  vertical-align: top;
+}
+
+td.code {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+
+.remove {
+  background: var(--light-grey);
+  color: var(--black);
+  padding: 7px 12px;
+  font-size: 16px;
+  box-shadow: 0 2px 0 var(--mid-grey);
+}
+
+.empty {
+  padding: 20px;
+  background: var(--light-grey);
+  color: var(--dark-grey);
+}
+
+/* Footer */
+
+footer {
+  border-top: 1px solid var(--mid-grey);
+  margin-top: 50px;
+  padding-top: 20px;
+  font-size: 16px;
+  color: var(--dark-grey);
+}
+
+@media (max-width: 600px) {
   .container {
-    max-width: 600px;
-    margin: auto;
+    padding: 0 15px 35px;
   }
 
-  h1 { font-size: 24px; }
+  .header-inner {
+    padding: 12px 15px;
+    font-size: 25px;
+  }
 
-  video {
-    width: 100%;
-    background: #000;
-    border-radius: 12px;
-    margin-top: 12px;
-    max-height: 360px;
-    object-fit: cover;
+  h1 {
+    font-size: 30px;
+  }
+
+  .stats {
+    grid-template-columns: 1fr;
+  }
+
+  .stat + .stat {
+    border-left: 0;
+    border-top: 1px solid var(--mid-grey);
   }
 
   button {
-    border: 0;
-    border-radius: 8px;
-    padding: 13px 16px;
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
-    margin: 4px 2px;
+    width: 100%;
+    margin: 5px 0;
   }
 
-  button:disabled {
-    opacity: .4;
-    cursor: default;
-  }
-
-  .primary { background: #2563eb; color: white; }
-  .danger { background: #dc2626; color: white; }
-  .secondary { background: #374151; color: white; }
-
-  .stats {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #1f2937;
-    border-radius: 10px;
-    padding: 16px;
-    margin: 16px 0;
-  }
-
-  .count {
-    font-size: 32px;
-    font-weight: bold;
-  }
-
-  #status {
-    color: #9ca3af;
-    font-size: 14px;
-    margin: 12px 0;
-  }
-
-  #last {
-    background: #064e3b;
-    padding: 14px;
-    border-radius: 8px;
-    overflow-wrap: anywhere;
-    min-height: 50px;
-    font-size: 20px;
-    font-weight: bold;
-  }
-
-  .history {
-    margin-top: 24px;
-  }
-
-  .item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px 4px;
-    border-bottom: 1px solid #374151;
-  }
-
-  .item-code {
-    overflow-wrap: anywhere;
-    font-family: monospace;
-  }
-
-  .item small {
+  .button-group {
     display: block;
-    color: #9ca3af;
-    margin-top: 4px;
   }
-
-  .remove {
-    padding: 8px;
-    background: #374151;
-    color: white;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    margin-top: 12px;
-  }
+}
 </style>
 </head>
 
 <body>
-<div class="container">
 
-  <h1>Barcode Scanner</h1>
-  <div id="status">Ready to scan</div>
+<header class="gov-header">
+  <div class="header-inner">
+    <span>Barcode</span> Scanner
+  </div>
+</header>
 
-  <video id="video" autoplay playsinline muted></video>
+<main class="container">
 
-  <div>
+  <h1>Barcode scanner</h1>
+
+  <p>
+    Scan barcodes using your device camera.
+    Each barcode will only be recorded once.
+  </p>
+
+  <div id="status" class="status" role="status" aria-live="polite">
+    Ready to scan
+  </div>
+
+  <h2>Camera scanner</h2>
+
+  <div class="camera-container">
+    <video id="video" autoplay playsinline muted></video>
+  </div>
+
+  <div class="button-group">
     <button class="primary" id="startBtn">
       Start scanning
     </button>
+
     <button class="secondary" id="stopBtn" disabled>
-      Stop
+      Stop scanning
     </button>
   </div>
+
+  <h2>Scan summary</h2>
 
   <div class="stats">
-    <div>
-      <div>Scanned barcodes</div>
+    <div class="stat">
+      <div class="stat-label">Total unique barcodes</div>
       <div class="count" id="count">0</div>
     </div>
-    <div>
-      <div>Last scanned</div>
-      <div id="last">---</div>
+
+    <div class="stat">
+      <div class="stat-label">Last scanned barcode</div>
+      <div class="last-code" id="last">---</div>
     </div>
   </div>
 
-  <div class="actions">
-    <button class="primary" id="jsonBtn">
+  <div class="history-header">
+    <h2>Scan history</h2>
+  </div>
+
+  <p class="hint">
+    Only unique barcode values are stored.
+  </p>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Barcode</th>
+          <th>Format</th>
+          <th>Date and time</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="history"></tbody>
+    </table>
+  </div>
+
+  <div id="empty" class="empty">
+    No barcodes have been scanned yet.
+  </div>
+
+  <h2>Export and manage data</h2>
+
+  <p class="hint">
+    Download your scanned barcode records or clear the scan history.
+  </p>
+
+  <div class="button-group">
+    <button class="secondary" id="jsonBtn">
       Export JSON
     </button>
+
     <button class="secondary" id="csvBtn">
       Export CSV
     </button>
+
     <button class="danger" id="clearBtn">
-      Clear all
+      Clear all scans
     </button>
   </div>
 
-  <div class="history">
-    <h3>Scan history</h3>
-    <div id="history"></div>
-  </div>
+  <footer>
+    <p>Barcode Scanner</p>
+    <p class="hint">
+      Scan history is stored locally in your browser.
+    </p>
+  </footer>
 
-</div>
+</main>
 
 <script>
 (() => {
 
   const STORAGE_KEY = "barcode-scanner-v1";
-  const DUPLICATE_MS = 1500;
 
   const $ = id => document.getElementById(id);
 
@@ -183,8 +441,8 @@
   let running = false;
   let busy = false;
 
-  // Per-code duplicate protection
-  const recent = new Map();
+  // Prevent duplicate barcode scans
+  const scannedCodes = new Set();
 
   // Load saved scans
   try {
@@ -193,9 +451,15 @@
     );
 
     if (!Array.isArray(scans)) scans = [];
+
   } catch {
     scans = [];
   }
+
+  // Restore previously scanned barcodes
+  scans.forEach(scan => {
+    if (scan.code) scannedCodes.add(scan.code);
+  });
 
   function save() {
     try {
@@ -205,16 +469,18 @@
       );
       return true;
     } catch (e) {
-      setStatus("Storage error: " + e.message);
+      setStatus("Storage error: " + e.message, "error");
       return false;
     }
   }
 
-  function setStatus(message) {
+  function setStatus(message, type = "") {
     $("status").textContent = message;
+    $("status").className = "status " + type;
   }
 
   function render() {
+
     $("count").textContent = scans.length;
 
     $("last").textContent =
@@ -222,51 +488,77 @@
 
     $("history").innerHTML = "";
 
-    // Show newest first
+    $("empty").style.display =
+      scans.length ? "none" : "block";
+
     scans.slice().reverse().forEach((scan, index) => {
+
       const actualIndex = scans.length - 1 - index;
 
-      const item = document.createElement("div");
-      item.className = "item";
+      const row = document.createElement("tr");
 
-      const info = document.createElement("div");
-      info.className = "item-code";
+      const codeCell = document.createElement("td");
+      codeCell.className = "code";
+      codeCell.textContent = scan.code;
 
-      const code = document.createElement("strong");
-      code.textContent = scan.code;
+      const formatCell = document.createElement("td");
+      formatCell.textContent = scan.format;
 
-      const meta = document.createElement("small");
-      meta.textContent =
-        scan.format + " · " +
+      const dateCell = document.createElement("td");
+      dateCell.textContent =
         new Date(scan.timestamp).toLocaleString();
 
-      info.append(code, meta);
+      const actionCell = document.createElement("td");
 
       const remove = document.createElement("button");
       remove.className = "remove";
-      remove.textContent = "✕";
+      remove.textContent = "Remove";
+      remove.setAttribute(
+        "aria-label",
+        "Remove barcode " + scan.code
+      );
 
       remove.onclick = () => {
+
         scans.splice(actualIndex, 1);
+
+        // Allow this barcode to be scanned again
+        scannedCodes.delete(scan.code);
+
         save();
         render();
+
+        setStatus("Barcode removed", "success");
       };
 
-      item.append(info, remove);
-      $("history").append(item);
+      actionCell.append(remove);
+
+      row.append(
+        codeCell,
+        formatCell,
+        dateCell,
+        actionCell
+      );
+
+      $("history").append(row);
     });
   }
 
   async function start() {
+
+    if (running) return;
+
     if (!("BarcodeDetector" in window)) {
       setStatus(
-        "BarcodeDetector is unavailable in this browser."
+        "Barcode detection is unavailable in this browser.",
+        "error"
       );
       return;
     }
 
     try {
-      setStatus("Checking supported formats...");
+
+      setStatus("Checking supported barcode formats...");
 
       const supported =
         await BarcodeDetector.getSupportedFormats();
@@ -287,7 +579,7 @@
       );
 
       if (!formats.length) {
-        setStatus("No supported barcode formats found.");
+        setStatus("No supported barcode formats found.", "error");
         return;
       }
 
@@ -305,45 +597,50 @@
       });
 
       $("video").srcObject = stream;
+
       await $("video").play();
 
       running = true;
+
       $("startBtn").disabled = true;
       $("stopBtn").disabled = false;
 
-      setStatus("Scanning...");
+      setStatus("Camera active. Scanning...", "success");
 
       scanLoop();
 
     } catch (e) {
-      setStatus("Camera error: " + e.message);
+
+      setStatus("Camera error: " + e.message, "error");
+
       stop();
     }
   }
 
   async function scanLoop() {
+
     if (!running) return;
 
     if (!busy && $("video").readyState >= 2) {
+
       busy = true;
 
       try {
+
         const results =
           await detector.detect($("video"));
 
         for (const result of results) {
+
           const code = result.rawValue;
-          const now = Date.now();
 
           if (!code) continue;
 
-          const previous = recent.get(code) || 0;
+          // Ignore barcodes already recorded
+          if (scannedCodes.has(code)) continue;
 
-          if (now - previous < DUPLICATE_MS) {
-            continue;
-          }
-
-          recent.set(code, now);
+          // Register immediately
+          scannedCodes.add(code);
 
           const entry = {
             code: code,
@@ -356,7 +653,10 @@
           save();
           render();
 
-          setStatus("Scanned successfully");
+          setStatus(
+            "Barcode scanned successfully: " + code,
+            "success"
+          );
         }
 
       } catch (e) {
@@ -372,6 +672,7 @@
   }
 
   function stop() {
+
     running = false;
 
     if (stream) {
@@ -388,7 +689,9 @@
   }
 
   function download(filename, content, type) {
+
     const blob = new Blob([content], { type });
+
     const url = URL.createObjectURL(blob);
 
     const a = document.createElement("a");
@@ -400,6 +703,7 @@
   }
 
   function exportJSON() {
+
     download(
       "barcodes-" + Date.now() + ".json",
       JSON.stringify(scans, null, 2),
@@ -408,6 +712,7 @@
   }
 
   function exportCSV() {
+
     const quote = value =>
       '"' + String(value).replace(/"/g, '""') + '"';
 
@@ -428,15 +733,19 @@
   }
 
   function clearAll() {
-    if (!confirm("Delete all scanned barcodes?")) return;
+
+    if (!confirm("Are you sure you want to delete all scanned barcodes?")) {
+      return;
+    }
 
     scans = [];
-    recent.clear();
+
+    scannedCodes.clear();
 
     save();
     render();
 
-    setStatus("All scans cleared");
+    setStatus("All barcode records have been deleted.", "success");
   }
 
   $("startBtn").addEventListener("click", start);
@@ -445,7 +754,6 @@
   $("csvBtn").addEventListener("click", exportCSV);
   $("clearBtn").addEventListener("click", clearAll);
 
-  // Release camera when leaving the page
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && running) stop();
   });
@@ -454,14 +762,15 @@
 
   render();
 
-  // Check browser compatibility
   if (!("BarcodeDetector" in window)) {
     setStatus(
-      "Barcode Detection API not supported. Try Chrome on Android."
+      "Barcode Detection API not supported. Try Chrome on Android.",
+      "error"
     );
   }
 
 })();
 </script>
+
 </body>
 </html>
