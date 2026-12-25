@@ -644,26 +644,67 @@ footer {
 
     switchingCamera = true;
     const select = $("cameraSelect");
+    const video = $("video");
+    const oldStream = stream;
+    const oldTrack = oldStream?.getVideoTracks()[0];
+    const previousDeviceId = oldTrack?.getSettings?.().deviceId || "";
+    const previousLabel = oldTrack?.label || "previous camera";
+
     select.disabled = true;
     setStatus("Switching camera...");
 
+    // Android Chrome may refuse to open a second camera while the first
+    // camera is still active. Release the old track before requesting another.
     try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          deviceId: { exact: deviceId },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        }
-      });
-
-      const oldStream = stream;
-      stream = newStream;
-      $("video").srcObject = newStream;
-      await $("video").play();
-
       if (oldStream) oldStream.getTracks().forEach(track => track.stop());
+      stream = null;
+      video.pause();
+      video.srcObject = null;
+      await new Promise(resolve => setTimeout(resolve, 300));
 
+      let newStream;
+      try {
+        newStream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            deviceId: { exact: deviceId },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        });
+      } catch (switchError) {
+        console.warn("Selected camera could not be opened:", switchError);
+
+        // Restore the camera that was working before the switch.
+        if (previousDeviceId) {
+          try {
+            newStream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: {
+                deviceId: { exact: previousDeviceId },
+                width: { ideal: 1920 },
+                height: { ideal: 1080 }
+              }
+            });
+          } catch (restoreError) {
+            console.error("Could not restore previous camera:", restoreError);
+          }
+        }
+
+        if (!newStream) throw switchError;
+
+        stream = newStream;
+        video.srcObject = newStream;
+        await video.play();
+        await loadCameras();
+        select.value = previousDeviceId;
+        setStatus("That camera could not be opened. Restored " + previousLabel + ".", "error");
+        return;
+      }
+
+      stream = newStream;
+      video.srcObject = newStream;
+      await video.play();
       const autofocusEnabled = await enableAutofocus();
       await loadCameras();
 
@@ -673,11 +714,9 @@ footer {
           : "Camera switched. Continuous autofocus is not available or was not accepted. Scanning...",
         autofocusEnabled ? "success" : "error"
       );
-
     } catch (error) {
       console.error("Could not switch camera:", error);
-      setStatus("Could not switch camera: " + error.message, "error");
-      await loadCameras();
+      setStatus("Could not switch camera: " + (error.message || "Unknown camera error"), "error");
     } finally {
       switchingCamera = false;
       select.disabled = availableCameras.length < 2 || !running;
