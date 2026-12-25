@@ -105,6 +105,33 @@ p { margin: 15px 0; }
   margin: 20px 0;
 }
 
+.camera-controls {
+  margin: 0 0 15px;
+}
+
+.camera-controls label {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.camera-controls select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 2px solid var(--black);
+  border-radius: 0;
+  background: white;
+  color: var(--black);
+  font: inherit;
+}
+
+.camera-controls select:focus {
+  outline: 4px solid var(--yellow);
+  outline-offset: 0;
+}
+
 video {
   display: block;
   width: 100%;
@@ -303,6 +330,15 @@ footer {
   <h2>Camera scanner</h2>
 
   <div class="camera-container">
+    <div class="camera-controls">
+      <label for="cameraSelect">Camera</label>
+      <select id="cameraSelect" disabled>
+        <option value="">Start the camera to load available cameras</option>
+      </select>
+      <p class="hint" id="cameraHint">
+        You can switch between the cameras exposed by your browser.
+      </p>
+    </div>
     <video id="video" autoplay playsinline muted></video>
   </div>
 
@@ -397,6 +433,8 @@ footer {
   let running = false;
   let busy = false;
   let animationFrame = null;
+  let availableCameras = [];
+  let switchingCamera = false;
 
   const scannedCodes = new Set();
 
@@ -556,6 +594,96 @@ footer {
     }
   }
 
+  async function loadCameras() {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      availableCameras = devices.filter(device => device.kind === "videoinput");
+
+      const select = $("cameraSelect");
+      const activeTrack = stream?.getVideoTracks()[0];
+      const activeDeviceId = activeTrack?.getSettings?.().deviceId || "";
+
+      select.innerHTML = "";
+
+      if (!availableCameras.length) {
+        select.add(new Option("No cameras found", ""));
+        select.disabled = true;
+        return;
+      }
+
+      availableCameras.forEach((device, index) => {
+        const label = device.label || `Camera ${index + 1}`;
+        select.add(new Option(label, device.deviceId));
+      });
+
+      let selectedId = activeDeviceId;
+      if (!availableCameras.some(device => device.deviceId === selectedId)) {
+        const likelyMain = availableCameras.find(device =>
+          /back|rear|main|wide/i.test(device.label) &&
+          !/ultra.?wide|macro|telephoto/i.test(device.label)
+        );
+        selectedId = likelyMain?.deviceId || availableCameras[0].deviceId;
+      }
+
+      select.value = selectedId;
+      select.disabled = availableCameras.length < 2;
+      $("cameraHint").textContent = availableCameras.length > 1
+        ? `${availableCameras.length} cameras detected. Try the options to find the lens that focuses best.`
+        : "Your browser is exposing only one camera.";
+
+    } catch (error) {
+      console.warn("Could not list cameras:", error);
+      $("cameraHint").textContent = "The browser could not list the available cameras.";
+    }
+  }
+
+  async function switchCamera(deviceId) {
+    if (!deviceId || switchingCamera || !running) return;
+
+    switchingCamera = true;
+    const select = $("cameraSelect");
+    select.disabled = true;
+    setStatus("Switching camera...");
+
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          deviceId: { exact: deviceId },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        }
+      });
+
+      const oldStream = stream;
+      stream = newStream;
+      $("video").srcObject = newStream;
+      await $("video").play();
+
+      if (oldStream) oldStream.getTracks().forEach(track => track.stop());
+
+      const autofocusEnabled = await enableAutofocus();
+      await loadCameras();
+
+      setStatus(
+        autofocusEnabled
+          ? "Camera switched. Continuous autofocus request accepted. Scanning..."
+          : "Camera switched. Continuous autofocus is not available or was not accepted. Scanning...",
+        autofocusEnabled ? "success" : "error"
+      );
+
+    } catch (error) {
+      console.error("Could not switch camera:", error);
+      setStatus("Could not switch camera: " + error.message, "error");
+      await loadCameras();
+    } finally {
+      switchingCamera = false;
+      select.disabled = availableCameras.length < 2 || !running;
+    }
+  }
+
   async function start() {
 
     if (running) return;
@@ -617,16 +745,19 @@ footer {
       });
 
       $("video").srcObject = stream;
-
       await $("video").play();
 
-      // Enable continuous autofocus if the camera exposes this control.
+      // Camera labels become available after permission has been granted.
+      await loadCameras();
+
+      // Enable continuous autofocus if the selected camera exposes this control.
       const autofocusEnabled = await enableAutofocus();
 
       running = true;
 
       $("startBtn").disabled = true;
       $("stopBtn").disabled = false;
+      $("cameraSelect").disabled = availableCameras.length < 2;
 
       if (autofocusEnabled) {
         setStatus(
@@ -722,6 +853,7 @@ footer {
 
     $("startBtn").disabled = false;
     $("stopBtn").disabled = true;
+    $("cameraSelect").disabled = true;
 
     setStatus("Scanner stopped");
   }
@@ -786,6 +918,9 @@ footer {
 
   $("startBtn").addEventListener("click", start);
   $("stopBtn").addEventListener("click", stop);
+  $("cameraSelect").addEventListener("change", event => {
+    switchCamera(event.target.value);
+  });
   $("jsonBtn").addEventListener("click", exportJSON);
   $("csvBtn").addEventListener("click", exportCSV);
   $("clearBtn").addEventListener("click", clearAll);
